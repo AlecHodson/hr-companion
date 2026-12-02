@@ -668,6 +668,21 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:20px 0;}
     </div>
 
   </div>
+
+  <!-- CHAT WITH JOHN DIXON HR SUPPORT -->
+  <div class="page" id="page-chat">
+    <h2 style="margin-bottom:6px;">Chat with John Dixon — HR Support</h2>
+    <p style="font-size:13.5px;color:#666;margin-bottom:16px;">Ask John Dixon, our HR &amp; ER Specialist, any employment or HR question. Responses are AI-assisted and available 24/7.</p>
+    <div style="border-radius:12px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,0.10);height:calc(100vh - 180px);min-height:480px;">
+      <iframe
+        src="https://aios-api.implementai.net/api/support-team/lines/a8048e97-3c9c-4f00-ab50-4608aec0248d/chat"
+        style="width:100%;height:100%;border:none;display:block;"
+        allow="microphone"
+        title="John Dixon HR Support Chat">
+      </iframe>
+    </div>
+  </div>
+
 </div>
 
 <button class="panic-btn" onclick="openPanic()">⚠ Flag Urgent to HR</button>
@@ -961,6 +976,7 @@ const NAV_ITEMS = [
   {id:'caselog',label:'Case Log',icon:'📋',tag:'my records'},
   {id:'mentor',label:'Mentor HR Library',icon:'📚',tag:'313 docs'},
   {id:'calculators',label:'Calculators',icon:'🧮',tag:''},
+  {id:'chat',label:'Chat with John Dixon',icon:'💬',tag:'HR Support'},
 ];
 const HR_EXTRA = [
   {id:'hrdash',label:'HR Dashboard',icon:'📊',tag:'HR only'},
