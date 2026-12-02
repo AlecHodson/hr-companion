@@ -758,12 +758,22 @@ function resolveUserByUPN(upn) {
    ================================================================ */
 // Teams SDK's app.initialize() can hang indefinitely if there is no real Teams host to answer
 // the handshake. Always race it against a timeout so sign-in can never stall waiting on it.
-function teamsInitializeWithTimeout(ms){
-  ms = ms || 3000;
-  return Promise.race([
-    microsoftTeams.app.initialize(),
-    new Promise(function(_, reject){ setTimeout(function(){ reject(new Error('Teams initialize timed out')); }, ms); })
-  ]);
+async function teamsInitializeWithTimeout() {
+  return new Promise((resolve) => {
+    const timeout = setTimeout(() => resolve(false), 8000);
+    try {
+      microsoftTeams.app.initialize().then(() => {
+        clearTimeout(timeout);
+        resolve(true);
+      }).catch(() => {
+        clearTimeout(timeout);
+        resolve(false);
+      });
+    } catch {
+      clearTimeout(timeout);
+      resolve(false);
+    }
+  });
 }
 
 async function initAuth() {
@@ -774,17 +784,7 @@ async function initAuth() {
     await msalInstance.initialize();
   }
 
-  // ── 1. Handle post-redirect token ─────────────────────────────────────────
-  // This fires when Microsoft redirects back after loginRedirect
-  try {
-    const resp = await msalInstance.handleRedirectPromise();
-    if (resp && resp.account) {
-      await _applyToken(resp.accessToken, resp.account.username, resp.account.name);
-      return;
-    }
-  } catch(e) { console.warn('[AUTH] handleRedirectPromise error:', e.message); }
-
-  // ── 2. Silent token from cached account in localStorage ───────────────────
+  // ── 1. Silent token from cached account in localStorage ───────────────────
   const accounts = msalInstance.getAllAccounts();
   if (accounts.length > 0) {
     try {
@@ -794,7 +794,7 @@ async function initAuth() {
     } catch(e) { console.warn('[AUTH] acquireTokenSilent failed:', e.message); }
   }
 
-  // ── 3. Teams SSO — ssoSilent with loginHint from Teams context ────────────
+  // ── 2. Teams SSO — ssoSilent with loginHint from Teams context ────────────
   const inTeams = _inTeams();
   if (inTeams) {
     try {
@@ -822,7 +822,7 @@ async function initAuth() {
     } catch(e) { console.warn('[AUTH] Teams context failed:', e.message); }
   }
 
-  // ── 4. Browser ssoSilent — works even with no stored hint, as long as the user is already
+  // ── 3. Browser ssoSilent — works even with no stored hint, as long as the user is already
   // signed in to Microsoft 365 somewhere in this browser (Outlook on the web, Office.com, etc.)
   if (!inTeams) {
     try {
@@ -836,7 +836,7 @@ async function initAuth() {
     } catch(e) { console.warn('[AUTH] Browser ssoSilent failed — no existing M365 session detected:', e.message); }
   }
 
-  // ── 5. Nothing worked silently — show sign-in modal ───────────────────────
+  // ── 4. Nothing worked silently — show sign-in modal ───────────────────────
   populateManualSelect();
   document.getElementById('authModal').classList.add('active');
 }
