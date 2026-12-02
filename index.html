@@ -612,8 +612,7 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:20px 0;}
       <div class="content-panel">
         <h3 style="font-size:16px;margin-bottom:16px;">Log a new case</h3>
         <div class="case-form">
-          <div style="background:var(--coral-tint,#fff0ee);border:1px solid var(--coral,#c0392b);border-radius:8px;padding:9px 13px;margin-bottom:12px;font-size:12.5px;color:var(--coral,#c0392b);"><strong>⚠ Do not enter real names or salary details.</strong> Use references only (e.g. "Staff member A"). Entries containing names or pay figures cannot be exported.</div>
-          <div><label>Employee reference <span style="color:var(--coral);font-size:11px;font-weight:600;">(no real names or salary details)</span></label><input type="text" id="caseEmployee" placeholder="e.g. Staff member A, Ref 001 — no real names"></div>
+          <div><label>Employee name (or reference)</label><input type="text" id="caseEmployee" placeholder="e.g. Staff member A"></div>
           <div><label>Category</label><select id="caseCat"><option>Sickness &amp; Absence</option><option>Conduct &amp; Lateness</option><option>Performance</option><option>Ratios &amp; Cover</option><option>Recruitment &amp; Onboarding</option><option>Leave</option><option>Grievances</option><option>Safeguarding-Related HR</option></select></div>
           <div><label>Escalation level</label><select id="caseLevel"><option value="informal">Informal</option><option value="formal">Formal</option><option value="urgent">Must Escalate</option></select></div>
           <div><label>Notes</label><textarea id="caseNotes" placeholder="Brief summary of the situation and actions taken..."></textarea></div>
@@ -1146,27 +1145,8 @@ async function addCaseUpdate(caseId) {
   toggleCaseDetail(caseId);
 }
 
-function containsSensitiveData(cases) {
-  // Block export if any entry contains salary figures or what appears to be a real full name
-  const salaryPattern = /\b(salary|salaries|pay|wage|wages|£|\$|\d{4,6}\s*p\.?a\.?|per\s+annum|per\s+year|annual\s+pay|hourly\s+rate|\d+\.\d{2}\s*(?:per|an|a)\s*(?:hour|hr|week|month|year|annum))/i;
-  const fullNamePattern = /\b[A-Z][a-z]{1,20}\s+[A-Z][a-z]{1,20}\b/;
-  for (const c of cases) {
-    const fields = [c.employee || '', c.notes || '', ...(c.updates||[]).map(u=>u.text||'')];
-    for (const f of fields) {
-      if (salaryPattern.test(f)) return 'salary or pay details';
-      if (fullNamePattern.test(f)) return 'what appears to be a full name';
-    }
-  }
-  return null;
-}
-
 function exportCases() {
   if (!localCases.length) { alert('No cases to export.'); return; }
-  const sensitive = containsSensitiveData(localCases);
-  if (sensitive) {
-    alert('Export blocked: this case log contains ' + sensitive + '.\n\nCase log entries must not include real names or salary details. Please use references only (e.g. "Staff member A") and remove any pay figures before exporting.');
-    return;
-  }
   const csv = ['Date,Manager,Nursery,Employee,Category,Level,Notes',
     ...localCases.map(c=>[c.date,c.manager,c.nursery,c.employee,c.category,c.level,'"'+(c.notes||'').replace(/"/g,'""')+'"'].join(','))
   ].join('\n');
@@ -1214,11 +1194,6 @@ async function loadHRDash() {
 }
 
 function exportAllCases(cases) {
-  const sensitive = containsSensitiveData(cases);
-  if (sensitive) {
-    alert('Export blocked: one or more entries contain ' + sensitive + '.\n\nCase log entries must not include real names or salary details. The affected entries must be corrected before this export can proceed.');
-    return;
-  }
   const csv=['Date,Manager,Nursery,Employee,Category,Level,Notes',...cases.map(c=>[c.date,c.manager,c.nursery,c.employee,c.category,c.level,'"'+(c.notes||'').replace(/"/g,'""')+'"'].join(','))].join('\n');
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
   a.download='hr-dashboard-'+new Date().toISOString().slice(0,10)+'.csv'; a.click();
