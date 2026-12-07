@@ -2497,7 +2497,7 @@ function closeCaseDetail() {
 function renderCaseDetailModal(c) {
   const updates = Array.isArray(c.updates) ? c.updates : [];
   const alloc = c.allocation || null;
-  const allocUsers = MGMT_LIST.filter(u => u.email);
+  const allocUsers = HR_LIST.concat(NURSERY_LIST).filter(u => u.email);
 
   const updatesHtml = updates.length
     ? updates.map(u => `<div style="padding:8px 10px;background:var(--paper-2);border-radius:6px;margin-bottom:6px;">
