@@ -1223,9 +1223,15 @@ async function clearCases() {
    ================================================================ */
 function deriveCaseStatus(c) {
   if (c.caseStatus === 'Closed') return 'Closed';
-  if (c.allocation && c.allocation.status === 'pending') return 'Escalated';
-  if (c.allocation && c.allocation.status === 'completed') return 'In Progress';
-  if (Array.isArray(c.updates) && c.updates.length > 0) return 'In Progress';
+  const updates = Array.isArray(c.updates) ? c.updates.length : 0;
+  const allocated = !!(c.allocation);
+  const allocPending = allocated && c.allocation.status === 'pending';
+  const allocDone = allocated && c.allocation.status === 'completed';
+  // Escalated: allocated with at least 1 update, OR not allocated but 2+ updates
+  if (allocPending && updates >= 1) return 'Escalated';
+  if (!allocated && updates >= 2) return 'Escalated';
+  // In Progress: allocated (any state) OR at least 1 update
+  if (allocated || updates >= 1) return 'In Progress';
   return 'New';
 }
 
