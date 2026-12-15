@@ -240,6 +240,7 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:20px 0;}
 .qual-no{color:var(--risk-high);font-weight:700;}
 
 </style>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
 
@@ -780,6 +781,11 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:20px 0;}
     </div>
 
     <!-- RISK SETTINGS -->
+    <div class="page" id="page-reporting">
+      <h2 style="margin-bottom:4px;">📈 Reporting</h2>
+      <p style="color:#888;font-size:13.5px;margin-bottom:20px;">Filter all cases across the organisation and export to Excel.</p>
+      <div id="reportingContent"><p style="color:#888;">Loading cases…</p></div>
+    </div>
     <div class="page" id="page-risksettings">
       <h2 style="margin-bottom:6px;">AI Risk Settings</h2>
       <p style="font-size:13.5px;color:#666;margin-bottom:20px;">Configure when the AI Copilot should prompt managers to escalate to HR. Settings apply across all nurseries.</p>
@@ -1139,6 +1145,7 @@ const NAV_ITEMS = [
 ];
 const HR_EXTRA = [
   {id:'hrdash',label:'HR Dashboard',icon:'📊',tag:'HR only'},
+  {id:'reporting',label:'Reporting',icon:'📈',tag:'HR only'},
   {id:'risksettings',label:'AI Risk Settings',icon:'⚙️',tag:'HR only'},
 ];
 
@@ -2650,6 +2657,266 @@ function renderMentorDocs(docs) {
 }
 
 // Init on page show
+
+/* ================================================================
+   REPORTING TAB — HR Admin only
+   ================================================================ */
+let _reportAllCases = [];
+let _reportFilteredCases = [];
+
+async function loadReporting() {
+  const el = document.getElementById('reportingContent');
+  if (!el) return;
+  if (!SESSION || !SESSION.isHR) { el.innerHTML='<p style="color:#B5533E;">Access restricted to HR and management.</p>'; return; }
+  el.innerHTML = '<p style="color:#888;font-size:13.5px;">Loading all cases\u2026</p>';
+  try {
+    const listResp = await graphCall('GET', `/drives/${DRIVE_ID}/items/01WEN3AC2GTXZJIP6OX5E2TK4FRTPEP5OA/children?$select=id,name`);
+    const files = (listResp && listResp.value) ? listResp.value.filter(f => f.name.endsWith('_index.json')) : [];
+    let all = [];
+    for (const f of files) {
+      try {
+        const data = await spGet(`/drives/${DRIVE_ID}/items/${f.id}/content`);
+        if (Array.isArray(data)) {
+          const ownerUid = f.name.replace('_index.json','');
+          data.forEach(c => all.push({...c, _ownerUid: ownerUid}));
+        }
+      } catch(e){}
+    }
+    all.sort((a,b) => new Date(b.createdAt||b.date||0) - new Date(a.createdAt||a.date||0));
+    _reportAllCases = all;
+    _reportFilteredCases = all;
+    renderReportingUI(all);
+  } catch(e) {
+    el.innerHTML = '<p style="color:#B5533E;">Could not load cases. Please sign in and try again.</p>';
+  }
+}
+
+function renderReportingUI(all) {
+  const el = document.getElementById('reportingContent');
+  if (!el) return;
+
+  // Build unique option lists
+  const uniq = (arr) => [...new Set(arr.filter(Boolean))].sort();
+  const nurseries = uniq(all.map(c => c.nursery));
+  const managers  = uniq(all.map(c => c.manager));
+  const categories= uniq(all.map(c => c.category));
+  const mainIssues= uniq(all.map(c => c.mainIssue));
+  const caseTypes = uniq(all.map(c => c.caseType));
+  const roles     = uniq(all.map(c => c.role));
+  const outcomes  = uniq(all.map(c => c.outcome));
+  const allocatees= uniq(all.filter(c=>c.allocation).map(c=>c.allocation.allocatedTo));
+
+  const optHtml = (arr) => '<option value="">All</option>' + arr.map(v=>`<option value="${escHtml(v)}">${escHtml(v)}</option>`).join('');
+  const selStyle = 'width:100%;padding:7px 10px;border:1.5px solid var(--line);border-radius:7px;font-size:13px;background:var(--white);box-sizing:border-box;';
+  const labelStyle = 'font-size:11px;font-weight:700;color:#666;text-transform:uppercase;letter-spacing:0.5px;display:block;margin-bottom:4px;';
+
+  el.innerHTML = `
+    <div style="background:var(--paper-2);border-radius:12px;padding:20px 22px;margin-bottom:20px;">
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;">
+        <div>
+          <label style="${labelStyle}">Date from</label>
+          <input type="date" id="rptDateFrom" style="${selStyle}" onchange="applyReportFilters()">
+        </div>
+        <div>
+          <label style="${labelStyle}">Date to</label>
+          <input type="date" id="rptDateTo" style="${selStyle}" onchange="applyReportFilters()">
+        </div>
+        <div>
+          <label style="${labelStyle}">Location / Nursery</label>
+          <select id="rptNursery" style="${selStyle}" onchange="applyReportFilters()">${optHtml(nurseries)}</select>
+        </div>
+        <div>
+          <label style="${labelStyle}">Manager</label>
+          <select id="rptManager" style="${selStyle}" onchange="applyReportFilters()">${optHtml(managers)}</select>
+        </div>
+        <div>
+          <label style="${labelStyle}">Status</label>
+          <select id="rptStatus" style="${selStyle}" onchange="applyReportFilters()">
+            <option value="">All</option>
+            <option>New</option><option>In Progress</option><option>Escalated</option><option>Closed</option>
+          </select>
+        </div>
+        <div>
+          <label style="${labelStyle}">Level</label>
+          <select id="rptLevel" style="${selStyle}" onchange="applyReportFilters()">
+            <option value="">All</option>
+            <option value="informal">Informal</option>
+            <option value="formal">Formal</option>
+            <option value="urgent">Must Escalate</option>
+          </select>
+        </div>
+        <div>
+          <label style="${labelStyle}">Category</label>
+          <select id="rptCategory" style="${selStyle}" onchange="applyReportFilters()">${optHtml(categories)}</select>
+        </div>
+        <div>
+          <label style="${labelStyle}">Main Issue</label>
+          <select id="rptMainIssue" style="${selStyle}" onchange="applyReportFilters()">${optHtml(mainIssues)}</select>
+        </div>
+        <div>
+          <label style="${labelStyle}">Case Type</label>
+          <select id="rptCaseType" style="${selStyle}" onchange="applyReportFilters()">${optHtml(caseTypes)}</select>
+        </div>
+        <div>
+          <label style="${labelStyle}">Role</label>
+          <select id="rptRole" style="${selStyle}" onchange="applyReportFilters()">${optHtml(roles)}</select>
+        </div>
+        <div>
+          <label style="${labelStyle}">Outcome / Resolution</label>
+          <select id="rptOutcome" style="${selStyle}" onchange="applyReportFilters()">${optHtml(outcomes)}</select>
+        </div>
+        <div>
+          <label style="${labelStyle}">Allocated To</label>
+          <select id="rptAllocated" style="${selStyle}" onchange="applyReportFilters()">${optHtml(allocatees)}</select>
+        </div>
+        <div style="grid-column:1/-1;">
+          <label style="${labelStyle}">Search (employee ref, notes, any text)</label>
+          <input type="text" id="rptSearch" placeholder="Type to search\u2026" style="${selStyle}" oninput="applyReportFilters()">
+        </div>
+      </div>
+      <div style="margin-top:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <button class="btn btn-primary" onclick="applyReportFilters()">Apply filters</button>
+        <button class="btn btn-secondary" onclick="resetReportFilters()">Reset</button>
+        <button class="btn btn-secondary" onclick="exportReportXLS()" style="background:#1a7a6e;color:#fff;border-color:#1a7a6e;">⬇ Export to Excel</button>
+        <span id="rptCount" style="font-size:13px;color:#888;margin-left:6px;"></span>
+      </div>
+    </div>
+    <div id="rptResults"></div>`;
+
+  applyReportFilters();
+}
+
+function applyReportFilters() {
+  const g = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+  const dateFrom  = g('rptDateFrom');
+  const dateTo    = g('rptDateTo');
+  const nursery   = g('rptNursery');
+  const manager   = g('rptManager');
+  const status    = g('rptStatus');
+  const level     = g('rptLevel');
+  const category  = g('rptCategory');
+  const mainIssue = g('rptMainIssue');
+  const caseType  = g('rptCaseType');
+  const role      = g('rptRole');
+  const outcome   = g('rptOutcome');
+  const allocated = g('rptAllocated');
+  const search    = g('rptSearch').toLowerCase();
+
+  const parseDate = s => { if (!s) return null; const [d,m,y] = s.split('/'); if (y) return new Date(y,m-1,d); return new Date(s); };
+
+  let filtered = _reportAllCases.filter(c => {
+    const cDate = parseDate(c.date);
+    if (dateFrom && cDate && cDate < new Date(dateFrom)) return false;
+    if (dateTo   && cDate && cDate > new Date(dateTo + 'T23:59:59')) return false;
+    if (nursery   && c.nursery   !== nursery)   return false;
+    if (manager   && c.manager   !== manager)   return false;
+    if (level     && c.level     !== level)     return false;
+    if (category  && c.category  !== category)  return false;
+    if (mainIssue && c.mainIssue !== mainIssue) return false;
+    if (caseType  && c.caseType  !== caseType)  return false;
+    if (role      && c.role      !== role)      return false;
+    if (outcome   && c.outcome   !== outcome)   return false;
+    if (status) { if (deriveCaseStatus(c) !== status) return false; }
+    if (allocated) { if (!c.allocation || c.allocation.allocatedTo !== allocated) return false; }
+    if (search) {
+      const hay = [c.employee,c.manager,c.nursery,c.category,c.notes,c.mainIssue,c.caseType,c.role,c.outcome,
+        c.allocation?c.allocation.allocatedTo:'', ...(c.updates||[]).map(u=>u.text)].join(' ').toLowerCase();
+      if (!hay.includes(search)) return false;
+    }
+    return true;
+  });
+
+  _reportFilteredCases = filtered;
+  const countEl = document.getElementById('rptCount');
+  if (countEl) countEl.textContent = filtered.length + ' case' + (filtered.length !== 1 ? 's' : '');
+
+  const el = document.getElementById('rptResults');
+  if (!el) return;
+  if (!filtered.length) { el.innerHTML = '<p style="color:#888;font-size:13.5px;margin-top:8px;">No cases match the selected filters.</p>'; return; }
+
+  const thStyle = 'padding:9px 12px;text-align:left;font-size:11px;font-weight:700;color:#666;text-transform:uppercase;letter-spacing:0.5px;border-bottom:2px solid var(--line);white-space:nowrap;';
+  const tdStyle = 'padding:8px 12px;font-size:13px;border-bottom:1px solid var(--line);vertical-align:top;';
+
+  el.innerHTML = `<div style="overflow-x:auto;border-radius:10px;border:1.5px solid var(--line);">
+    <table style="width:100%;border-collapse:collapse;background:var(--white);">
+      <thead><tr>
+        <th style="${thStyle}">Date</th>
+        <th style="${thStyle}">Nursery</th>
+        <th style="${thStyle}">Manager</th>
+        <th style="${thStyle}">Employee Ref</th>
+        <th style="${thStyle}">Category</th>
+        <th style="${thStyle}">Level</th>
+        <th style="${thStyle}">Main Issue</th>
+        <th style="${thStyle}">Case Type</th>
+        <th style="${thStyle}">Role</th>
+        <th style="${thStyle}">Outcome</th>
+        <th style="${thStyle}">Status</th>
+        <th style="${thStyle}">Allocated To</th>
+      </tr></thead>
+      <tbody>
+        ${filtered.map(c => `<tr style="transition:background 0.1s;" onmouseover="this.style.background='var(--paper-2)'" onmouseout="this.style.background=''">
+          <td style="${tdStyle}">${escHtml(c.date||'')}</td>
+          <td style="${tdStyle}">${escHtml(c.nursery||'')}</td>
+          <td style="${tdStyle}">${escHtml(c.manager||'')}</td>
+          <td style="${tdStyle}"><strong>${escHtml(c.employee||'')}</strong></td>
+          <td style="${tdStyle}">${escHtml(c.category||'')}</td>
+          <td style="${tdStyle}"><span class="badge badge-${c.level==='informal'?'informal':c.level==='formal'?'formal':'urgent'}">${c.level||''}</span></td>
+          <td style="${tdStyle}">${escHtml(c.mainIssue||'')}</td>
+          <td style="${tdStyle}">${escHtml(c.caseType||'')}</td>
+          <td style="${tdStyle}">${escHtml(c.role||'')}</td>
+          <td style="${tdStyle}">${escHtml(c.outcome||'')}</td>
+          <td style="${tdStyle}">${statusBadgeHtml(c)}</td>
+          <td style="${tdStyle}">${c.allocation ? escHtml(c.allocation.allocatedTo||'') : ''}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>
+  </div>`;
+}
+
+function resetReportFilters() {
+  ['rptDateFrom','rptDateTo','rptSearch'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
+  ['rptNursery','rptManager','rptStatus','rptLevel','rptCategory','rptMainIssue','rptCaseType','rptRole','rptOutcome','rptAllocated'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
+  applyReportFilters();
+}
+
+function exportReportXLS() {
+  const rows = _reportFilteredCases;
+  if (!rows.length) { alert('No cases to export — adjust your filters first.'); return; }
+  if (typeof XLSX === 'undefined') { alert('Excel library not loaded. Please refresh the page and try again.'); return; }
+  const data = rows.map(c => ({
+    'Date':                c.date || '',
+    'Nursery':             c.nursery || '',
+    'Manager':             c.manager || '',
+    'Employee Ref':        c.employee || '',
+    'Category':            c.category || '',
+    'Level':               c.level || '',
+    'Main Issue':          c.mainIssue || '',
+    'Case Type':           c.caseType || '',
+    'Role':                c.role || '',
+    'Outcome / Resolution':c.outcome || '',
+    'Status':              deriveCaseStatus(c),
+    'Allocated To':        c.allocation ? (c.allocation.allocatedTo || '') : '',
+    'Allocation Status':   c.allocation ? (c.allocation.status || '') : '',
+    'No. of Updates':      Array.isArray(c.updates) ? c.updates.length : 0,
+    'Notes':               c.notes || ''
+  }));
+  const ws = XLSX.utils.json_to_sheet(data);
+  // Auto-width columns
+  const keys = Object.keys(data[0]);
+  ws['!cols'] = keys.map(k => ({ wch: Math.min(60, Math.max(k.length + 2, ...data.map(r => String(r[k]||'').length + 1))) }));
+  // Header row bold styling
+  const range = XLSX.utils.decode_range(ws['!ref']);
+  for (let C = range.s.c; C <= range.e.c; C++) {
+    const addr = XLSX.utils.encode_cell({r:0, c:C});
+    if (!ws[addr]) continue;
+    ws[addr].s = { font: { bold: true }, fill: { fgColor: { rgb: '1A7A6E' } }, font: { bold: true, color: { rgb: 'FFFFFF' } } };
+  }
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'HR Cases');
+  const today = new Date().toISOString().slice(0,10);
+  XLSX.writeFile(wb, 'hr-cases-report-' + today + '.xlsx');
+}
+
 const _origShowPage = showPage;
 
 // Override showPage to init mentor library
@@ -2660,6 +2927,7 @@ function showPage(id) {
   document.getElementById('main').scrollTop=0; window.scrollTo(0,0);
   if(id==='caselog') loadCaseLog();
   if(id==='hrdash') loadHRDash();
+  if(id==='reporting') loadReporting();
   if(id==='risksettings') initThresholdSlider();
   if(id==='ask') updateArchiveUI();
   if(id==='calculators') initCalculators();
