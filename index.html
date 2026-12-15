@@ -3052,17 +3052,45 @@ function renderAllocatedCases(cases) {
   if (!cases.length) { el.innerHTML=''; return; }
   const pending = cases.filter(c=>c.allocation&&c.allocation.status==='pending');
   const completed = cases.filter(c=>c.allocation&&c.allocation.status==='completed');
-  const renderCard = (c, isPending) => `
+  const renderCard = (c, isPending) => {
+    const updates = Array.isArray(c.updates) ? c.updates : [];
+    const updatesHtml = updates.length
+      ? updates.map(u=>`<div style="padding:7px 10px;background:var(--paper-2);border-radius:6px;margin-bottom:5px;">
+          <div style="font-size:10px;color:#999;font-weight:600;margin-bottom:2px;">${escHtml(u.displayDate||'')}${u.addedBy?' &middot; '+escHtml(u.addedBy):''}</div>
+          <div style="font-size:13px;line-height:1.5;">${escHtml(u.text||'')}</div>
+        </div>`).join('')
+      : '<p style="color:#aaa;font-size:12.5px;margin:4px 0;">No updates recorded yet.</p>';
+    const detailFields = [
+      c.mainIssue ? `<div><span style="font-size:10px;font-weight:700;color:#999;display:block;margin-bottom:2px;letter-spacing:0.5px;">MAIN ISSUE</span>${escHtml(c.mainIssue)}</div>` : '',
+      c.caseType  ? `<div><span style="font-size:10px;font-weight:700;color:#999;display:block;margin-bottom:2px;letter-spacing:0.5px;">CASE TYPE</span>${escHtml(c.caseType)}</div>` : '',
+      c.role      ? `<div><span style="font-size:10px;font-weight:700;color:#999;display:block;margin-bottom:2px;letter-spacing:0.5px;">ROLE</span>${escHtml(c.role)}</div>` : '',
+      c.outcome   ? `<div style="grid-column:1/-1;"><span style="font-size:10px;font-weight:700;color:#999;display:block;margin-bottom:2px;letter-spacing:0.5px;">OUTCOME / RESOLUTION</span>${escHtml(c.outcome)}</div>` : ''
+    ].filter(Boolean).join('');
+    return `
     <div class="case-entry ${c.level==='formal'?'entry-formal':c.level==='urgent'?'entry-urgent':''}" style="border-left:4px solid ${isPending?'#FFC107':'#28a745'};">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:6px;margin-bottom:4px;">
         <h4 style="margin:0;">${escHtml(c.employee)} &mdash; ${escHtml(c.category)}</h4>
         <span style="display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:700;background:${isPending?'#FFF3CD':'#D4EDDA'};color:${isPending?'#856404':'#155724'};">${isPending?'&#9203; Action required':'&#10003; Completed'}</span>
       </div>
       <div class="meta">${c.date} &middot; ${escHtml(c.nursery)} &middot; <span class="badge badge-${c.level==='informal'?'informal':c.level==='formal'?'formal':'urgent'}">${c.level}</span>${c.mainIssue?` &middot; <strong>Issue:</strong> ${escHtml(c.mainIssue)}`:''} ${c.caseType?`&middot; <strong>Type:</strong> ${escHtml(c.caseType)}`:''} ${c.role?`&middot; <strong>Role:</strong> ${escHtml(c.role)}`:''} ${c.outcome?`&middot; <strong>Outcome:</strong> ${escHtml(c.outcome)}`:''}</div>
+
       <div style="margin-top:10px;padding:10px 14px;background:#FFF3CD;border-left:3px solid #FFC107;border-radius:4px;font-size:13.5px;">
         <div style="font-size:10px;font-weight:700;color:#856404;margin-bottom:5px;text-transform:uppercase;letter-spacing:0.5px;">What you need to do &mdash; from ${escHtml(c.allocation.allocatedBy)}</div>
         ${escHtml(c.allocation.instructions).replace(/\n/g,'<br>')}
       </div>
+
+      <button onclick="toggleCaseFile('caseFile-${c.id}')" style="all:unset;cursor:pointer;margin-top:12px;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--teal);padding:5px 0;">
+        <span id="caseFileChevron-${c.id}" style="font-size:11px;transition:transform 0.2s;">&#9654;</span> View full case file
+      </button>
+
+      <div id="caseFile-${c.id}" style="display:none;margin-top:10px;padding:14px 16px;background:var(--paper-2);border-radius:8px;border:1px solid var(--line);">
+        <div style="font-size:11px;font-weight:700;color:#999;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Original Case Notes</div>
+        <div style="font-size:13.5px;line-height:1.6;padding:10px 12px;background:var(--white);border-radius:6px;margin-bottom:14px;">${escHtml(c.notes||'No notes recorded.')}</div>
+        ${detailFields ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13.5px;margin-bottom:14px;">${detailFields}</div>` : ''}
+        <div style="font-size:11px;font-weight:700;color:#999;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Updates &amp; History (${updates.length})</div>
+        ${updatesHtml}
+      </div>
+
       ${isPending ? `
       <div style="margin-top:14px;">
         <label style="font-size:12px;font-weight:600;color:#555;">Completion note <span style="font-weight:400;color:#999;">(optional — briefly describe what you did)</span></label>
@@ -3077,9 +3105,20 @@ function renderAllocatedCases(cases) {
         Completed ${c.allocation.completedAt?new Date(c.allocation.completedAt).toLocaleDateString('en-GB'):''}
       </div>`}
     </div>`;
+  };
   el.innerHTML =
     (pending.length ? `<div style="font-size:11px;font-weight:700;color:#856404;margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;">&#9203; Awaiting your action (${pending.length})</div>` + pending.map(c=>renderCard(c,true)).join('') : '') +
     (completed.length ? `<div style="font-size:11px;font-weight:700;color:#155724;margin-top:${pending.length?'20px':'0'};margin-bottom:10px;text-transform:uppercase;letter-spacing:0.5px;">&#10003; Completed (${completed.length})</div>` + completed.map(c=>renderCard(c,false)).join('') : '');
+}
+
+function toggleCaseFile(id) {
+  const el = document.getElementById(id);
+  const caseId = id.replace('caseFile-','');
+  const chevron = document.getElementById('caseFileChevron-'+caseId);
+  if (!el) return;
+  const isOpen = el.style.display !== 'none';
+  el.style.display = isOpen ? 'none' : 'block';
+  if (chevron) chevron.style.transform = isOpen ? '' : 'rotate(90deg)';
 }
 
 async function completeAllocatedCase(caseId, ownerUid) {
