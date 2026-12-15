@@ -240,7 +240,7 @@ hr.divider{border:none;border-top:1px solid var(--line);margin:20px 0;}
 .qual-no{color:var(--risk-high);font-weight:700;}
 
 </style>
-<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<!-- SheetJS CDN removed: export uses self-contained SpreadsheetML -->
 </head>
 <body>
 
@@ -2882,39 +2882,77 @@ function resetReportFilters() {
 function exportReportXLS() {
   const rows = _reportFilteredCases;
   if (!rows.length) { alert('No cases to export — adjust your filters first.'); return; }
-  if (typeof XLSX === 'undefined') { alert('Excel library not loaded. Please refresh the page and try again.'); return; }
-  const data = rows.map(c => ({
-    'Date':                c.date || '',
-    'Nursery':             c.nursery || '',
-    'Manager':             c.manager || '',
-    'Employee Ref':        c.employee || '',
-    'Category':            c.category || '',
-    'Level':               c.level || '',
-    'Main Issue':          c.mainIssue || '',
-    'Case Type':           c.caseType || '',
-    'Role':                c.role || '',
-    'Outcome / Resolution':c.outcome || '',
-    'Status':              deriveCaseStatus(c),
-    'Allocated To':        c.allocation ? (c.allocation.allocatedTo || '') : '',
-    'Allocation Status':   c.allocation ? (c.allocation.status || '') : '',
-    'No. of Updates':      Array.isArray(c.updates) ? c.updates.length : 0,
-    'Notes':               c.notes || ''
-  }));
-  const ws = XLSX.utils.json_to_sheet(data);
-  // Auto-width columns
-  const keys = Object.keys(data[0]);
-  ws['!cols'] = keys.map(k => ({ wch: Math.min(60, Math.max(k.length + 2, ...data.map(r => String(r[k]||'').length + 1))) }));
-  // Header row bold styling
-  const range = XLSX.utils.decode_range(ws['!ref']);
-  for (let C = range.s.c; C <= range.e.c; C++) {
-    const addr = XLSX.utils.encode_cell({r:0, c:C});
-    if (!ws[addr]) continue;
-    ws[addr].s = { font: { bold: true }, fill: { fgColor: { rgb: '1A7A6E' } }, font: { bold: true, color: { rgb: 'FFFFFF' } } };
+
+  // Self-contained SpreadsheetML export — no external library required, works in Teams and browser
+  const headers = [
+    'Date','Nursery','Manager','Employee Ref','Category','Level',
+    'Main Issue','Case Type','Role','Outcome / Resolution',
+    'Status','Allocated To','Allocation Status','No. of Updates','Notes'
+  ];
+
+  function esc(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'HR Cases');
+
+  function makeRow(cells, isHeader) {
+    const style = isHeader
+      ? ' ss:StyleID="header"'
+      : '';
+    return '<Row' + style + '>' +
+      cells.map(c => '<Cell><Data ss:Type="String">' + esc(c) + '</Data></Cell>').join('') +
+      '</Row>';
+  }
+
+  const dataRows = rows.map(c => [
+    c.date || '',
+    c.nursery || '',
+    c.manager || '',
+    c.employee || '',
+    c.category || '',
+    c.level || '',
+    c.mainIssue ? (c.mainIssue === 'Other' && c.mainIssueOther ? c.mainIssueOther : c.mainIssue) : '',
+    c.caseType  ? (c.caseType  === 'Other' && c.caseTypeOther  ? c.caseTypeOther  : c.caseType)  : '',
+    c.role      ? (c.role      === 'Other' && c.roleOther      ? c.roleOther      : c.role)      : '',
+    c.outcome   ? (c.outcome   === 'Other' && c.outcomeOther   ? c.outcomeOther   : c.outcome)   : '',
+    deriveCaseStatus(c),
+    c.allocation ? (c.allocation.allocatedTo || '') : '',
+    c.allocation ? (c.allocation.status || '') : '',
+    Array.isArray(c.updates) ? c.updates.length : 0,
+    c.notes || ''
+  ]);
+
+  const xml = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<?mso-application progid="Excel.Sheet"?>',
+    '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"',
+    '  xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"',
+    '  xmlns:x="urn:schemas-microsoft-com:office:excel">',
+    '<Styles>',
+    '<Style ss:ID="header">',
+    '  <Font ss:Bold="1" ss:Color="#FFFFFF"/>',
+    '  <Interior ss:Color="#1A7A6E" ss:Pattern="Solid"/>',
+    '</Style>',
+    '</Styles>',
+    '<Worksheet ss:Name="HR Cases">',
+    '<Table>',
+    makeRow(headers, true),
+    ...dataRows.map(r => makeRow(r, false)),
+    '</Table>',
+    '</Worksheet>',
+    '</Workbook>'
+  ].join('\n');
+
+  const blob = new Blob([xml], { type: 'application/vnd.ms-excel;charset=utf-8' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href     = url;
   const today = new Date().toISOString().slice(0,10);
-  XLSX.writeFile(wb, 'hr-cases-report-' + today + '.xlsx');
+  a.download = 'hr-cases-report-' + today + '.xls';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 const _origShowPage = showPage;
