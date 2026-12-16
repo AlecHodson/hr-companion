@@ -1397,7 +1397,7 @@ function renderDashTable() {
       ? `<span class="alloc-badge ${c.allocation.status==='completed'?'done':'pending'}">${c.allocation.status==='completed'?'&#10003; Done':'&#9203; '+escHtml(c.allocation.allocatedTo)}</span>`
       : '<span style="color:#ccc;font-size:12px;">&#8212;</span>';
     const rowClass = c.allocation ? (c.allocation.status==='completed'?'alloc-done-row':'alloc-pending-row') : '';
-    return `<tr class="${rowClass}" style="${isAdmin?'cursor:pointer;':''}" ${isAdmin?`onclick="openCaseDetailByIndex(${globalIdx})" title="Click to open case"`:''}><td>${c.date}</td><td>${escHtml(c.manager)}</td><td>${escHtml(c.nursery)}</td><td>${escHtml(c.category)}</td><td><span class="badge badge-${c.level==='informal'?'informal':c.level==='formal'?'formal':'urgent'}">${c.level}</span></td><td>${escHtml(c.employee)}</td><td>${statusBadgeHtml(c)}</td><td>${allocBadge}</td></tr>`;
+    return `<tr class="${rowClass}" style="${isAdmin?'cursor:pointer;':''}" ${isAdmin?`onclick="openCaseDetailByIndex(${globalIdx})" title="Click to open case"`:''}><td>${c.date}</td><td>${escHtml(c.manager)}</td><td>${escHtml(c.nursery)}</td><td>${escHtml(c.category)}</td><td style="color:#555;">${escHtml(c.mainIssue&&c.mainIssue!=='Other'?c.mainIssue:(c.mainIssueOther||'—'))}</td><td><span class="badge badge-${c.level==='informal'?'informal':c.level==='formal'?'formal':'urgent'}">${c.level}</span></td><td>${escHtml(c.employee)}</td><td>${statusBadgeHtml(c)}</td><td>${allocBadge}</td></tr>`;
   }).join('');
 }
 
@@ -1441,7 +1441,7 @@ async function loadHRDash() {
         <button class="dash-filter-btn dash-filter-btn-closed" data-filter="Closed" onclick="setDashFilter('Closed')">Closed <span style="opacity:0.7;">(${counts.Closed})</span></button>
         <span id="hrDashCount" style="margin-left:auto;font-size:12px;color:#aaa;">${counts.all} cases</span>
       </div>
-      <table class="hr-dash-table"><thead><tr><th>Date</th><th>Manager</th><th>Nursery</th><th>Category</th><th>Level</th><th>Employee Ref</th><th>Status</th><th>Allocated</th></tr></thead>
+      <table class="hr-dash-table"><thead><tr><th>Date</th><th>Manager</th><th>Nursery</th><th>Category</th><th>Main Issue</th><th>Level</th><th>Employee Ref</th><th>Status</th><th>Allocated</th></tr></thead>
       <tbody id="hrDashTbody"></tbody></table>
       <div class="btn-row" style="margin-top:14px;"><button class="btn btn-secondary" onclick="exportAllCases()">Export CSV</button></div>`;
     renderDashTable();
