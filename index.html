@@ -3389,12 +3389,81 @@ function renderAllocatedCases(cases) {
         <span id="caseFileChevron-${c.id}" style="font-size:11px;transition:transform 0.2s;">&#9654;</span> View full case file
       </button>
 
-      <div id="caseFile-${c.id}" style="display:none;margin-top:10px;padding:14px 16px;background:var(--paper-2);border-radius:8px;border:1px solid var(--line);">
-        <div style="font-size:11px;font-weight:700;color:#999;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Original Case Notes</div>
-        <div style="font-size:13.5px;line-height:1.6;padding:10px 12px;background:var(--white);border-radius:6px;margin-bottom:14px;">${escHtml(c.notes||'No notes recorded.')}</div>
-        ${detailFields ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13.5px;margin-bottom:14px;">${detailFields}</div>` : ''}
-        <div style="font-size:11px;font-weight:700;color:#999;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">Updates &amp; History (${updates.length})</div>
-        ${updatesHtml}
+      <div id="caseFile-${c.id}" style="display:none;margin-top:12px;padding:0;background:var(--paper-2);border-radius:10px;border:1px solid var(--line);overflow:hidden;">
+
+        <!-- Case Summary Header -->
+        <div style="background:var(--teal);padding:10px 16px;">
+          <div style="font-size:11px;font-weight:700;color:rgba(255,255,255,0.8);text-transform:uppercase;letter-spacing:0.6px;">Full Case File</div>
+        </div>
+
+        <!-- Structured case metadata -->
+        <div style="padding:14px 16px 10px;border-bottom:1px solid var(--line);">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 20px;font-size:13px;">
+            <div><span style="font-size:10px;font-weight:700;color:#999;display:block;margin-bottom:2px;text-transform:uppercase;letter-spacing:0.4px;">Employee Ref</span>${escHtml(c.employee||'—')}</div>
+            <div><span style="font-size:10px;font-weight:700;color:#999;display:block;margin-bottom:2px;text-transform:uppercase;letter-spacing:0.4px;">Date Logged</span>${escHtml(c.date||'—')}</div>
+            <div><span style="font-size:10px;font-weight:700;color:#999;display:block;margin-bottom:2px;text-transform:uppercase;letter-spacing:0.4px;">Manager</span>${escHtml(c.manager||'—')}</div>
+            <div><span style="font-size:10px;font-weight:700;color:#999;display:block;margin-bottom:2px;text-transform:uppercase;letter-spacing:0.4px;">Nursery</span>${escHtml(c.nursery||'—')}</div>
+            <div><span style="font-size:10px;font-weight:700;color:#999;display:block;margin-bottom:2px;text-transform:uppercase;letter-spacing:0.4px;">Category</span>${escHtml(c.category||'—')}</div>
+            <div><span style="font-size:10px;font-weight:700;color:#999;display:block;margin-bottom:2px;text-transform:uppercase;letter-spacing:0.4px;">Level</span><span class="badge badge-${c.level==='informal'?'informal':c.level==='formal'?'formal':'urgent'}">${c.level||'—'}</span></div>
+            ${c.mainIssue?`<div><span style="font-size:10px;font-weight:700;color:#999;display:block;margin-bottom:2px;text-transform:uppercase;letter-spacing:0.4px;">Main Issue</span>${escHtml(c.mainIssue)}</div>`:''}
+            ${c.caseType?`<div><span style="font-size:10px;font-weight:700;color:#999;display:block;margin-bottom:2px;text-transform:uppercase;letter-spacing:0.4px;">Case Type</span>${escHtml(c.caseType)}</div>`:''}
+            ${c.role?`<div><span style="font-size:10px;font-weight:700;color:#999;display:block;margin-bottom:2px;text-transform:uppercase;letter-spacing:0.4px;">Role</span>${escHtml(c.role)}</div>`:''}
+            ${c.outcome?`<div style="grid-column:1/-1;"><span style="font-size:10px;font-weight:700;color:#999;display:block;margin-bottom:2px;text-transform:uppercase;letter-spacing:0.4px;">Outcome / Resolution</span>${escHtml(c.outcome)}</div>`:''}
+          </div>
+        </div>
+
+        <!-- Original notes -->
+        <div style="padding:12px 16px;border-bottom:1px solid var(--line);">
+          <div style="font-size:10px;font-weight:700;color:#999;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:7px;">Original Case Notes</div>
+          <div style="font-size:13.5px;line-height:1.65;padding:10px 12px;background:var(--white);border-radius:6px;white-space:pre-wrap;">${escHtml(c.notes||'No notes recorded.')}</div>
+        </div>
+
+        <!-- Full chronological timeline -->
+        <div style="padding:12px 16px;">
+          <div style="font-size:10px;font-weight:700;color:#999;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:10px;">Complete Timeline</div>
+          ${(()=>{
+            const events = [];
+            // Case creation
+            events.push({ts:c.createdAt||'',display:c.date||'',type:'created',text:`Case logged by ${escHtml(c.manager||'unknown manager')} at ${escHtml(c.nursery||'')}`,color:'#1a7a6e',bg:'#e8f5f3',dot:'#1a7a6e'});
+            // All updates
+            (Array.isArray(c.updates)?c.updates:[]).forEach(u=>{
+              events.push({ts:u.timestamp||'',display:u.displayDate||'',type:'update',text:escHtml(u.text||''),by:escHtml(u.addedBy||''),color:'#333',bg:'#f8f8f8',dot:'#888'});
+            });
+            // Allocation event
+            if(c.allocation&&c.allocation.allocatedAt){
+              events.push({ts:c.allocation.allocatedAt,display:new Date(c.allocation.allocatedAt).toLocaleString('en-GB'),type:'allocated',text:`Case allocated to <strong>${escHtml(c.allocation.allocatedTo)}</strong> by ${escHtml(c.allocation.allocatedBy)}`,instructions:escHtml(c.allocation.instructions||''),color:'#856404',bg:'#FFF9E6',dot:'#FFC107'});
+            }
+            // Completion event
+            if(c.allocation&&c.allocation.completedAt){
+              events.push({ts:c.allocation.completedAt,display:new Date(c.allocation.completedAt).toLocaleString('en-GB'),type:'completed',text:`Action completed by <strong>${escHtml(c.allocation.completedBy||c.allocation.allocatedTo||'')}</strong>`,note:escHtml(c.allocation.completionNote||''),color:'#155724',bg:'#eaf7ed',dot:'#28a745'});
+            }
+            // Sort chronologically (creation first if no ts)
+            events.sort((a,b)=>{
+              if(!a.ts&&!b.ts) return 0;
+              if(!a.ts) return -1;
+              if(!b.ts) return 1;
+              return new Date(a.ts)-new Date(b.ts);
+            });
+            if(!events.length) return '<p style="color:#aaa;font-size:12.5px;">No timeline events recorded.</p>';
+            return events.map((ev,i)=>`
+              <div style="display:flex;gap:10px;margin-bottom:${i<events.length-1?'0':'0'};">
+                <div style="display:flex;flex-direction:column;align-items:center;flex-shrink:0;">
+                  <div style="width:10px;height:10px;border-radius:50%;background:${ev.dot};margin-top:4px;flex-shrink:0;"></div>
+                  ${i<events.length-1?`<div style="width:2px;flex:1;background:var(--line);margin:3px 0;min-height:12px;"></div>`:''}
+                </div>
+                <div style="padding-bottom:${i<events.length-1?'10':'0'}px;flex:1;">
+                  <div style="font-size:10px;color:#aaa;font-weight:600;margin-bottom:2px;">${ev.display}</div>
+                  <div style="font-size:13px;line-height:1.5;padding:8px 10px;background:${ev.bg};border-radius:6px;color:${ev.color};">
+                    ${ev.text}
+                    ${ev.by?`<span style="font-size:11px;color:#999;margin-left:6px;">— ${ev.by}</span>`:''}
+                    ${ev.instructions?`<div style="margin-top:5px;font-size:12px;color:#856404;font-style:italic;border-top:1px solid rgba(0,0,0,0.07);padding-top:5px;"><strong>Instructions:</strong> ${ev.instructions}</div>`:''}
+                    ${ev.note?`<div style="margin-top:5px;font-size:12px;color:#155724;font-style:italic;border-top:1px solid rgba(0,0,0,0.07);padding-top:5px;"><strong>Completion note:</strong> ${ev.note}</div>`:''}
+                  </div>
+                </div>
+              </div>`).join('');
+          })()}
+        </div>
+
       </div>
 
       ${isPending ? `
